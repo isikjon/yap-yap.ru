@@ -1,0 +1,1 @@
+import{_ as s,a as o,b as t}from"./Search.vue_vue_type_style_index_0_lang-BL0jMbOb.js";import{d as n,a as _,f as e,e as r,L as c,F as m,b as l}from"./index-DlLW0Yw2.js";const f={class:"flex flex-col"},$=n({__name:"PageLayout",setup(i){return(a,p)=>(l(),_(m,null,[e(s),r("main",f,[e(o),c(a.$slots,"default")]),e(t)],64))}});export{$ as _};
