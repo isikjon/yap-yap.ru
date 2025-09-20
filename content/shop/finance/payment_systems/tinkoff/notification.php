@@ -77,17 +77,45 @@ if($_SERVER["REQUEST_METHOD"] == "POST")
 					else//Оплата заказа - если по этой операции были заказы
 					{
 						//Получаем сумму
-						$amount_query = $db_link->prepare('SELECT `amount` FROM `shop_users_accounting` WHERE `id` = ?;');
+						$amount_query = $db_link->prepare('SELECT `amount`, `pay_orders`, `operation_code` FROM `shop_users_accounting` WHERE `id` = ?;');
 						$amount_query->execute( array($order_id) );
 						$amount_record = $amount_query->fetch();
 						
-						// -----
-						//Уведомление менеджерам магазинов
-						$operation_id = $order_id;
-						$amount = $amount_record["amount"];
-						require_once($_SERVER["DOCUMENT_ROOT"]."/content/shop/finance/pay_notify.php");
-						// -----
+						// Проверяем, является ли это оплатой корзины
+						$is_cart_payment = false;
+						if ($amount_record["operation_code"] > 0) {
+							$code_query = $db_link->prepare('SELECT `key` FROM `shop_accounting_codes` WHERE `id` = ?;');
+							$code_query->execute(array($amount_record["operation_code"]));
+							$code_record = $code_query->fetch();
+							if ($code_record && $code_record["key"] === 'cart_payment') {
+								$is_cart_payment = true;
+							}
+						}
 						
+						// Логируем успешную оплату
+						$log_success = "===============================================================================\n";
+						$log_success .= "УСПЕШНАЯ ОПЛАТА! {$date}\n";
+						$log_success .= "ID операции: {$order_id}\n";
+						$log_success .= "ID платежа в Т-Банке: {$bank_operation_id}\n";
+						$log_success .= "Сумма: {$amount_record['amount']} руб.\n";
+						$log_success .= "Тип: " . ($is_cart_payment ? 'Оплата корзины' : 'Обычный платеж') . "\n";
+						if ($amount_record["pay_orders"]) {
+							$log_success .= "ID заказа: {$amount_record['pay_orders']}\n";
+						}
+						$log_success .= "===============================================================================\n";
+						file_put_contents("success_payments.log", $log_success, FILE_APPEND);
+						
+						// -----
+						// Отправляем email уведомления
+						if ($is_cart_payment && $amount_record["pay_orders"]) {
+							require_once($_SERVER["DOCUMENT_ROOT"]."/content/shop/finance/cart_payment_notify.php");
+						} else {
+							//Уведомление менеджерам магазинов
+							$operation_id = $order_id;
+							$amount = $amount_record["amount"];
+							require_once($_SERVER["DOCUMENT_ROOT"]."/content/shop/finance/pay_notify.php");
+						}
+						// -----
 						
 						// -----
 						//Вызов протокола оплаты заказа, если в операцию был вписан номер заказа

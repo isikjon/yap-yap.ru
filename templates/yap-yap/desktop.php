@@ -40,59 +40,61 @@ try {
 
 
 function make_ucats_request($url, $timeout = 45) {
-    // $ch = curl_init();
-    // curl_setopt($ch, CURLOPT_URL, $url);
-    // curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    // curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
-    // curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
-    // curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (compatible; DocPart UCats Client/1.0)');
-    // curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-    // curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
-    // curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-    // curl_setopt($ch, CURLOPT_MAXREDIRS, 5);
-    
-    // $response = curl_exec($ch);
+    $curlopt=array(
+        CURLOPT_RETURNTRANSFER=>1,
+        CURLOPT_SSL_VERIFYHOST=>0,
+        CURLOPT_SSL_VERIFYPEER=>0,
+        CURLOPT_FOLLOWLOCATION=>1,
+        CURLOPT_CONNECTTIMEOUT=>5,
+        CURLOPT_TIMEOUT=>30,
+        CURLOPT_USERAGENT=>'Mozilla/5.0 (compatible; DocPart UCats Client/1.0)',
+        CURLOPT_MAXREDIRS=>5,
+    );
+    $response = simpleCachedCurl($url, 1800, $curlopt);
 
-	$curlopt=array(
-		// CURLOPT_HEADER=>0,
-		CURLOPT_RETURNTRANSFER=>1,
-		CURLOPT_SSL_VERIFYHOST=>0,
-		CURLOPT_SSL_VERIFYPEER=>0,
-		CURLOPT_FOLLOWLOCATION=>1,
-		CURLOPT_CONNECTTIMEOUT=>5,
-		CURLOPT_TIMEOUT=>30,
-		CURLOPT_USERAGENT=>'Mozilla/5.0 (compatible; DocPart UCats Client/1.0)',
-		CURLOPT_MAXREDIRS=>5,
-	);
-	$response = simpleCachedCurl($url, 1800, $curlopt);
-
-
-    // $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    // if (curl_errno($ch)) {
-        // $error = 'CURL Error: ' . curl_error($ch);
-        // curl_close($ch);
-        // throw new Exception($error);
-    // }
-    
-    // curl_close($ch);
-    
-    // if ($http_code !== 200) {
-        // throw new Exception('HTTP Error: ' . $http_code);
-    // }
-
-    // return $response;
-
-    $http_code = $response['http_code'];
-    if ($response['errno']) {
-        $error = 'CURL Error: ' . $response['error'];
-        throw new Exception($error);
+    // Проверяем, что simpleCachedCurl вернул массив
+    if (is_array($response)) {
+        $http_code = $response['http_code'];
+        if ($response['errno']) {
+            $error = 'CURL Error: ' . $response['error'];
+            throw new Exception($error);
+        }
+        
+        if ($http_code !== 200) {
+            throw new Exception('HTTP Error: ' . $http_code);
+        }
+        
+        return $response['content'];
+    } else {
+        // Fallback к обычному curl если simpleCachedCurl недоступен
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (compatible; DocPart UCats Client/1.0)');
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+        curl_setopt($ch, CURLOPT_MAXREDIRS, 5);
+        
+        $response = curl_exec($ch);
+        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        
+        if (curl_errno($ch)) {
+            $error = 'CURL Error: ' . curl_error($ch);
+            curl_close($ch);
+            throw new Exception($error);
+        }
+        
+        curl_close($ch);
+        
+        if ($http_code !== 200) {
+            throw new Exception('HTTP Error: ' . $http_code);
+        }
+        
+        return $response;
     }
-    
-    if ($http_code !== 200) {
-        throw new Exception('HTTP Error: ' . $http_code);
-    }
-    
-    return $response['content'];
 }
 
 function make_ucats_post_request($url, $post_data, $timeout = 45) {
@@ -6689,6 +6691,63 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_obtaining_modes') {
 }
 
 
+if (isset($_GET['action']) && $_GET['action'] === 'get_sdek_settings') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Access-Control-Allow-Origin: *');
+    header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type');
+    
+    
+    if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+        http_response_code(200);
+        exit();
+    }
+    
+    try {
+        // Получаем настройки СДЭК из базы данных
+        $sdek_query = $db_link->prepare('SELECT `parameters_values` FROM `shop_obtaining_modes` WHERE `handler` = ? AND `available` = 1 LIMIT 1;');
+        $sdek_query->execute(array('sdek'));
+        $sdek_record = $sdek_query->fetch();
+        
+        $settings = [];
+        if ($sdek_record && !empty($sdek_record['parameters_values'])) {
+            $settings = json_decode($sdek_record['parameters_values'], true);
+        }
+        
+        // Значения по умолчанию - ПРИНУДИТЕЛЬНО Москва
+        $defaultSettings = [
+            'defaultCity' => 'Москва',
+            'cityFrom' => 'Москва'
+        ];
+        
+        // Объединяем с настройками из БД, но ПРИОРИТЕТ у Москвы
+        $finalSettings = array_merge($settings, $defaultSettings);
+        
+        // Принудительно устанавливаем Москву
+        $finalSettings['defaultCity'] = 'Москва';
+        $finalSettings['cityFrom'] = 'Москва';
+        
+        // Логируем для отладки
+        error_log('SDEK Settings API Response (Москва по умолчанию): ' . json_encode($finalSettings));
+        
+        echo json_encode([
+            'success' => true,
+            'settings' => $finalSettings
+        ], JSON_UNESCAPED_UNICODE);
+        
+    } catch (Exception $e) {
+        http_response_code(400);
+        echo json_encode([
+            'success' => false,
+            'error' => 'get_sdek_settings_failed',
+            'message' => $e->getMessage()
+        ], JSON_UNESCAPED_UNICODE);
+    }
+    
+    exit();
+}
+
+
 if (isset($_GET['action']) && $_GET['action'] === 'remove_cart_item') {
     header('Content-Type: application/json; charset=utf-8');
     header('Access-Control-Allow-Origin: *');
@@ -12236,15 +12295,15 @@ if (isset($_GET['action']) && $_GET['action'] === 'add_bookmark') {
         }
         
         if (isset($_POST['product_id'])) {
-            $product_id = (int)$_POST['product_id'];
+            $product_id = $_POST['product_id'];
         } elseif (isset($json_data['product_id'])) {
-            $product_id = (int)$json_data['product_id'];
+            $product_id = $json_data['product_id'];
         } elseif (isset($_GET['product_id'])) {
-            $product_id = (int)$_GET['product_id'];
+            $product_id = $_GET['product_id'];
         }
         
         
-        if (!$product_id) {
+        if (empty($product_id)) {
             echo json_encode([
                 'success' => false,
                 'error' => 'Не указан ID товара'
@@ -12411,15 +12470,15 @@ if (isset($_GET['action']) && $_GET['action'] === 'remove_bookmark') {
         }
         
         if (isset($_POST['product_id'])) {
-            $product_id = (int)$_POST['product_id'];
+            $product_id = $_POST['product_id'];
         } elseif (isset($json_data['product_id'])) {
-            $product_id = (int)$json_data['product_id'];
+            $product_id = $json_data['product_id'];
         } elseif (isset($_GET['product_id'])) {
-            $product_id = (int)$_GET['product_id'];
+            $product_id = $_GET['product_id'];
         }
         
         
-        if (!$product_id) {
+        if (empty($product_id)) {
             echo json_encode([
                 'success' => false,
                 'error' => 'Не указан ID товара'
@@ -12662,46 +12721,51 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_bookmarks') {
             }
             
             $products_details = [];
-            $bookmarks_str = implode(',', array_map('intval', $bookmarks));
+            // Фильтруем только числовые ID для SQL запроса (пропускаем строковые UCats ID)
+            $numeric_bookmarks = array_filter($bookmarks, function($id) {
+                return is_numeric($id) && intval($id) > 0;
+            });
+            $bookmarks_str = implode(',', array_map('intval', $numeric_bookmarks));
             
-
-            
-            
-            $query = "
-                SELECT DISTINCT
-                    p.id,
-                    p.caption as name,
-                    p.alias,
-                    p.category_id,
-                    (SELECT content FROM shop_products_text WHERE product_id = p.id LIMIT 1) as description,
-                    (SELECT file_name FROM shop_products_images WHERE product_id = p.id LIMIT 1) as image_filename,
-                    sd.price,
-                    sd.price_crossed_out,
-                    sd.exist,
-                    sd.time_to_exe,
-                    (SELECT value FROM shop_properties_values_text 
-                     WHERE product_id = p.id 
-                     AND property_id = (SELECT id FROM shop_categories_properties_map 
-                                       WHERE category_id = p.category_id 
-                                       AND value = 'Артикул' 
-                                       AND property_type_id = 3 LIMIT 1) LIMIT 1) as article,
-                    (SELECT value FROM shop_line_lists_items 
-                     WHERE id = (SELECT value FROM shop_properties_values_list 
-                                WHERE product_id = p.id 
-                                AND property_id = (SELECT id FROM shop_categories_properties_map 
-                                                  WHERE category_id = p.category_id 
-                                                  AND value = 'Производитель' 
-                                                  AND property_type_id = 5 LIMIT 1) LIMIT 1) LIMIT 1) as manufacturer,
-                    'catalog' as product_type
-                FROM shop_catalogue_products p
-                LEFT JOIN shop_storages_data sd ON p.id = sd.product_id
-                WHERE p.id IN ($bookmarks_str) AND p.published_flag = 1
-                ORDER BY FIELD(p.id, $bookmarks_str)
-            ";
-            
-            $stmt = $db_link->prepare($query);
-            $stmt->execute();
-            $catalog_products = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $catalog_products = [];
+            // Выполняем SQL запрос только если есть числовые ID
+            if (!empty($numeric_bookmarks) && !empty($bookmarks_str)) {
+                $query = "
+                    SELECT DISTINCT
+                        p.id,
+                        p.caption as name,
+                        p.alias,
+                        p.category_id,
+                        (SELECT content FROM shop_products_text WHERE product_id = p.id LIMIT 1) as description,
+                        (SELECT file_name FROM shop_products_images WHERE product_id = p.id LIMIT 1) as image_filename,
+                        sd.price,
+                        sd.price_crossed_out,
+                        sd.exist,
+                        sd.time_to_exe,
+                        (SELECT value FROM shop_properties_values_text 
+                         WHERE product_id = p.id 
+                         AND property_id = (SELECT id FROM shop_categories_properties_map 
+                                           WHERE category_id = p.category_id 
+                                           AND value = 'Артикул' 
+                                           AND property_type_id = 3 LIMIT 1) LIMIT 1) as article,
+                        (SELECT value FROM shop_line_lists_items 
+                         WHERE id = (SELECT value FROM shop_properties_values_list 
+                                    WHERE product_id = p.id 
+                                    AND property_id = (SELECT id FROM shop_categories_properties_map 
+                                                      WHERE category_id = p.category_id 
+                                                      AND value = 'Производитель' 
+                                                      AND property_type_id = 5 LIMIT 1) LIMIT 1) LIMIT 1) as manufacturer,
+                        'catalog' as product_type
+                    FROM shop_catalogue_products p
+                    LEFT JOIN shop_storages_data sd ON p.id = sd.product_id
+                    WHERE p.id IN ($bookmarks_str) AND p.published_flag = 1
+                    ORDER BY FIELD(p.id, $bookmarks_str)
+                ";
+                
+                $stmt = $db_link->prepare($query);
+                $stmt->execute();
+                $catalog_products = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            }
             
 
             
@@ -13067,7 +13131,7 @@ echo json_encode([
                 '📊 Детализация результатов по каталогам для аналитики',
                 '🔍 Интеллектуальное формирование ID товаров с учетом групп'
             ],
-            'note' => 'Этот эндпоинт объединяет поиск по всем каталогам UCats И локальной базе данных, возвращая результаты в едином формате с детализацией по источникам'
+            'note' => 'Этот эндпоинт объединяет поиск по всем каталогах UCats И локальной базе данных, возвращая результаты в едином формате с детализацией по источникам'
         ],
         'create_guest_session' => [
              'url' => '?action=create_guest_session',

@@ -1,0 +1,175 @@
+html {
+	user-select: none;
+}
+* {
+	outline: none !important;
+}
+
+html,
+body {
+	width: 100%;
+	min-height: 100%;
+	padding: 0;
+	margin: 0;
+	overflow-x: hidden;
+}
+
+body {
+	@apply font-body text-black;
+}
+
+#app {
+	@apply min-h-screen grid grid-rows-a1a;
+}
+
+* {
+	@apply m-0 p-0;
+}
+
+a {
+	cursor: pointer;
+}
+
+.title {
+	@apply ~text-[25px]/[50px] ~/md:~leading-[30px]/[60px] font-bold;
+}
+
+.text {
+	@apply ~/md:~text-[12px]/[16px] ~/md:~leading-[14px]/[19px];
+}
+
+.text-small {
+	@apply ~/md:~text-[10px]/[14px] ~/md:~leading-[12px]/[16px];
+}
+
+.text-big {
+	@apply ~/md:~text-[16px]/[22px] ~/md:~leading-[19px]/[25px];
+}
+
+%custom-scroll {
+	scrollbar-width: thin;
+	scrollbar-color: #0a49bc transparent;
+
+	&::-webkit-scrollbar {
+		@apply w-[3px] h-[3px] bg-light rounded-full;
+	}
+
+	&::-webkit-scrollbar-thumb {
+		@apply w-[3px] h-[3px] bg-blue rounded-full cursor-pointer;
+	}
+}
+
+%custom-scroll-wide {
+	scrollbar-width: auto;
+	scrollbar-color: #0a49bc transparent;
+
+	&::-webkit-scrollbar {
+		width: 14px;
+		background-color: #e7e7e7;
+		border-radius: 10px;
+	}
+
+	&::-webkit-scrollbar-thumb {
+		height: 20px;
+		max-height: 40px;
+		box-shadow: inset 0 0 10px 10px #b91372;
+		border: solid 2px transparent;
+		border-radius: 10px;
+		cursor: pointer;
+	}
+}
+
+.custom-scroll {
+	@extend %custom-scroll;
+}
+
+.custom-scroll-wide {
+	@extend %custom-scroll-wide;
+}
+
+input[type="checkbox"] {
+	display: none;
+}
+
+input[type="number"] {
+	&::-webkit-outer-spin-button,
+	&::-webkit-inner-spin-button {
+		-webkit-appearance: none;
+		margin: 0;
+	}
+}
+
+input:-webkit-autofill,
+textarea:-webkit-autofill {
+	transition-delay: 1000s;
+}
+
+.x-ident {
+	@apply ~/md:~px-[20px]/[24px] m:px-[15px] md:~md/lg:~px-[24px]/[100px] l:pl-[185px] l:pr-[154px] lg:~lg:~px-[100px]/[480px] lg:mx-0 w-full xl:pl-[185px] xl:pr-[154px] max-w-[1920px] mx-auto xl:mx-auto;
+}
+.no-scroll {
+	&::-webkit-scrollbar {
+		display: none;
+	}
+}
+.moon {
+	background: #000;
+}
+.moon * {
+	color: #fff;
+}
+.moon-logo {
+	display: none;
+}
+.moon .logo {
+	display: none;
+}
+.moon .moon-logo {
+	display: block;
+}
+
+.moon .moon-white,
+.moon .intro-subtitle {
+	color: #fff !important;
+}
+.moon .moon-bg-dark,
+.moon .bg-white,
+.moon .scrolled,
+.moon .sw-review-item,
+.moon .sw-review-item-message,
+.moon .sw-review-box {
+	background: rgb(28, 28, 28) !important;
+	color: #fff;
+}
+.moon .text-gray {
+	color: #fff;
+}
+.moon .moon-border {
+	border: none;
+}
+.moon input {
+	background: none;
+	color: #666;
+}
+.moon .text-black {
+	color: #fff;
+}
+.moon .input {
+	background: none;
+	color: #fff;
+}
+
+.moon .bg-white .absolute path {
+	fill: #fff;
+}
+.moon-bg-white {
+	background-color: #fff;
+}
+.moon-text-black {
+	color: #1c1c1c;
+}
+.moon-text-yellow-700 * {
+	@apply text-yellow-700;
+}
+
+/* Стили для страницы корзины теперь находятся в Cart.vue */

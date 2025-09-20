@@ -17,29 +17,53 @@ require_once($_SERVER["DOCUMENT_ROOT"]."/content/users/stop_csrf.php");
 
 //Получаем данные операции
 $operation_id = (int)$_GET["operation"];
-$operation_query = $db_link->prepare('SELECT * FROM `shop_users_accounting` WHERE `id` = ? AND `active` = 0 AND `user_id` = ?;');
-$operation_query->execute( array($operation_id, $user_id) );
+$operation_query = $db_link->prepare('SELECT * FROM `shop_users_accounting` WHERE `id` = ? AND `active` = 0;');
+$operation_query->execute( array($operation_id) );
 $operation = $operation_query->fetch();
+
 if($operation == false)
 {
     $answer = array();
 	$answer["result"] = false;
 	$answer["code"] = 2;
+	$answer["message"] = "Операция не найдена";
 	exit(json_encode($answer));
 }
-$operation_description = "Пополнение баланса клиента ID $user_id (Операция: $operation_id)";
+
+// Проверяем права доступа к операции
+if($operation["user_id"] > 0 && $operation["user_id"] != $user_id)
+{
+    $answer = array();
+	$answer["result"] = false;
+	$answer["code"] = 3;
+	$answer["message"] = "Нет прав доступа к операции";
+	exit(json_encode($answer));
+}
+
+// Определяем тип операции
+$operation_description = "Пополнение баланса клиента ID " . ($operation["user_id"] > 0 ? $operation["user_id"] : "гость") . " (Операция: $operation_id)";
+
 if($operation["pay_orders"] != "" && $operation["pay_orders"] != NULL)
 {
 	$operation_description = "Оплата заказа (Операция: $operation_id)";
 }
 
+// Проверяем, является ли это операцией корзины
+$is_cart_payment = false;
+if($operation["operation_code"] > 0) {
+    $code_query = $db_link->prepare('SELECT `key` FROM `shop_accounting_codes` WHERE `id` = ?;');
+    $code_query->execute(array($operation["operation_code"]));
+    $code_record = $code_query->fetch();
+    if($code_record && $code_record["key"] === 'cart_payment') {
+        $is_cart_payment = true;
+        $operation_description = "Оплата корзины (Операция: $operation_id)";
+    }
+}
+
 //Общий скрипт получения настроек платежной системы.
 require_once( $_SERVER['DOCUMENT_ROOT'].'/content/shop/finance/get_pay_system_parameters.php' );
 
-
 $terminal_id = $paysystem_parameters["terminal_id"];
-
-
 $amount = $operation["amount"];
 
 // -------------------------------------------------------------------------------------------------
@@ -48,6 +72,7 @@ $amount = $operation["amount"];
 $fio = '';
 $email = '';
 $phone = '';
+
 if($operation["user_id"] > 0)
 {
 	// Клиент зарегистрирован
@@ -75,87 +100,128 @@ if($operation["user_id"] > 0)
 }
 else
 {
-	// Клиент без регистрации, возьмем данные для уведомления из заказа
-	if(!empty($operation["pay_orders"])){
-		$order_id_tmp = (int) trim($operation["pay_orders"]);
-		$order_data_query = $db_link->prepare("SELECT * FROM `shop_orders` WHERE `id` = $order_id_tmp;");
-		$order_data_query->execute();
-		$order_data_record = $order_data_query->fetch();
-		$email = trim($order_data_record["email_not_auth"]);
-		$phone = trim($order_data_record["phone_not_auth"]);
-		if(!empty($phone)){
-			$phone = str_replace(array(' ', '+7', '(', ')', '-', '_'), '', $phone);
-			if(strlen($phone) == 11){
-				$phone = substr($phone, 1);
-			}
-			$phone = '+7'.$phone;
+	// Клиент без регистрации, берем данные из операции
+	$email = trim($operation["email_not_auth"]);
+	$phone = trim($operation["phone_not_auth"]);
+	if(!empty($phone)){
+		$phone = str_replace(array(' ', '+7', '(', ')', '-', '_'), '', $phone);
+		if(strlen($phone) == 11){
+			$phone = substr($phone, 1);
 		}
+		$phone = '+7'.$phone;
 	}
 }
 
 // -------------------------------------------------------------------------------------------------
 
-// Формирование корзины
+// Формирование корзины для чека
+$cart = array();
 
-//////////////////////////////////////////////////////////////////////////////////////////
-
-//Общая информация по заказам
-require_once($_SERVER["DOCUMENT_ROOT"]."/content/shop/order_process/orders_background.php");
-
-// Отмененные статусы
-$WHERE_COUNT_STATUS = "";
-for($i=0; $i < count($orders_items_statuses_not_count); $i++)
-{
-    $WHERE_COUNT_STATUS .= " AND `status` != ".(int)$orders_items_statuses_not_count[$i];
-}
-
-if($operation["pay_orders"] != "" && $operation["pay_orders"] != NULL)
-{
-	$order_id = (int)$operation["pay_orders"];
-	$operation_description = "Оплата заказа id $order_id в интернет-магазине автозапчастей ".str_replace(array("https://","http://","/"), '', $DP_Config->domain_path)." (Операция: $operation_id)";
-	
-	// Позиции заказа
-	$order_items_query = $db_link->prepare("SELECT * FROM `shop_orders_items` WHERE `order_id` = $order_id $WHERE_COUNT_STATUS;");
-	$order_items_query->execute();
-	while($order_items_record = $order_items_query->fetch())
-	{
-		// Получаем наименование товара
-		$name = '';
-		if($order_items_record['product_type'] == 1){
-			$product_id = (int)$order_items_record['product_id'];
-			$product_query = $db_link->prepare("SELECT `caption` FROM `shop_catalogue_products` WHERE `id` = ?;");
-			$product_query->execute( array($product_id) );
-			$caption = $product_query->fetch();
-			$caption = $caption['caption'];
-			$name = mb_substr($caption, 0, 49, 'UTF-8');
-		}else{
-			$name = $order_items_record['t2_manufacturer'] .' - '. $order_items_record['t2_article'];
-		}
-		
-		if($name == ''){
-			$name = 'Автозапчасть';
-		}
-		
-		$cart[] = array('id' 		=> $order_items_record["id"], 
-						'name' 		=> $name, 
-						'price' 	=> ($order_items_record["price"] * 100), 
-						'quantity' 	=> $order_items_record['count_need'], 
-						'sum' 		=> (($order_items_record["price"] * $order_items_record['count_need']) * 100),
-						'PaymentMethod' => 'full_prepayment',
-						'PaymentObject' => 'commodity',
-						'Tax' => 'none'
-						);
-	}
-}else{
-	$cart[] = array('id' 		=> $operation_id, 
-					'name' 		=> "Авансовый платеж", 
-					'price' 	=> ($amount * 100), 
-					'quantity' 	=> 1, 
-					'sum' 		=> ($amount * 100),
-					'PaymentMethod' => 'advance',
-					'PaymentObject' => 'payment',
-					'Tax' => 'none'
-					);
+if($is_cart_payment) {
+    // Для операций корзины получаем товары из корзины
+    if($operation["user_id"] > 0) {
+        $cart_query = $db_link->prepare('SELECT * FROM `shop_carts` WHERE `user_id` = ?;');
+        $cart_query->execute(array($operation["user_id"]));
+    } else {
+        // Для гостей получаем по session_id из таблицы сессий
+        // Ищем активную сессию для гостя
+        $session_query = $db_link->prepare('SELECT `id` FROM `shop_users_sessions` WHERE `user_id` = 0 AND `expires` > ? ORDER BY `time` DESC LIMIT 1;');
+        $session_query->execute(array(time()));
+        $session_record = $session_query->fetch();
+        if($session_record) {
+            $cart_query = $db_link->prepare('SELECT * FROM `shop_carts` WHERE `session_id` = ?;');
+            $cart_query->execute(array($session_record["id"]));
+        }
+    }
+    
+    if(isset($cart_query)) {
+        while($cart_item = $cart_query->fetch()) {
+            $item_name = '';
+            if($cart_item['product_type'] == 1) {
+                // Товар из каталога
+                $product_query = $db_link->prepare('SELECT `caption` FROM `shop_catalogue_products` WHERE `id` = ?;');
+                $product_query->execute(array($cart_item['product_id']));
+                $product = $product_query->fetch();
+                $item_name = mb_substr($product['caption'] ?? 'Автозапчасть', 0, 49, 'UTF-8');
+            } else {
+                // Товар из Ucats
+                $item_name = $cart_item['t2_manufacturer'] . ' - ' . $cart_item['t2_article'];
+            }
+            
+            if(empty($item_name)) {
+                $item_name = 'Автозапчасть';
+            }
+            
+            $cart[] = array(
+                'id' => $cart_item["id"],
+                'name' => $item_name,
+                'price' => ($cart_item["price"] * 100), // В копейках
+                'quantity' => $cart_item['count_need'],
+                'sum' => (($cart_item["price"] * $cart_item['count_need']) * 100),
+                'PaymentMethod' => 'full_prepayment',
+                'PaymentObject' => 'commodity',
+                'Tax' => 'none'
+            );
+        }
+    }
+} else if($operation["pay_orders"] != "" && $operation["pay_orders"] != NULL) {
+    // Для обычных заказов получаем позиции заказа
+    $order_id = (int)$operation["pay_orders"];
+    
+    // Получаем статусы позиций заказа, которые НЕ учитываются в подсчете
+    $orders_items_statuses_not_count_query = $db_link->prepare('SELECT `id` FROM `shop_orders_items_statuses_ref` WHERE `count_in_total` = 0;');
+    $orders_items_statuses_not_count_query->execute();
+    $orders_items_statuses_not_count = $orders_items_statuses_not_count_query->fetchAll(PDO::FETCH_COLUMN);
+    
+    $WHERE_COUNT_STATUS = "";
+    if(count($orders_items_statuses_not_count) > 0) {
+        $WHERE_COUNT_STATUS = " AND `status` NOT IN (" . implode(',', $orders_items_statuses_not_count) . ")";
+    }
+    
+    $order_items_query = $db_link->prepare("SELECT * FROM `shop_orders_items` WHERE `order_id` = $order_id $WHERE_COUNT_STATUS;");
+    $order_items_query->execute();
+    
+    while($order_items_record = $order_items_query->fetch()) {
+        // Получаем наименование товара
+        $name = '';
+        if($order_items_record['product_type'] == 1){
+            $product_id = (int)$order_items_record['product_id'];
+            $product_query = $db_link->prepare('SELECT `caption` FROM `shop_catalogue_products` WHERE `id` = ?;');
+            $product_query->execute( array($product_id) );
+            $caption = $product_query->fetch();
+            $caption = $caption['caption'];
+            $name = mb_substr($caption, 0, 49, 'UTF-8');
+        }else{
+            $name = $order_items_record['t2_manufacturer'] .' - '. $order_items_record['t2_article'];
+        }
+        
+        if($name == ''){
+            $name = 'Автозапчасть';
+        }
+        
+        $cart[] = array(
+            'id' => $order_items_record["id"], 
+            'name' => $name, 
+            'price' => ($order_items_record["price"] * 100), 
+            'quantity' => $order_items_record['count_need'], 
+            'sum' => (($order_items_record["price"] * $order_items_record['count_need']) * 100),
+            'PaymentMethod' => 'full_prepayment',
+            'PaymentObject' => 'commodity',
+            'Tax' => 'none'
+        );
+    }
+} else {
+    // Авансовый платеж
+    $cart[] = array(
+        'id' => $operation_id, 
+        'name' => "Авансовый платеж", 
+        'price' => ($amount * 100), 
+        'quantity' => 1, 
+        'sum' => ($amount * 100),
+        'PaymentMethod' => 'advance',
+        'PaymentObject' => 'payment',
+        'Tax' => 'none'
+    );
 }
 
 $items = array();

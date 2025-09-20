@@ -1,355 +1,197 @@
 <?php
 header('Content-Type: application/json;charset=utf-8;');
-
-// Разрешить запросы с любого домена (менее безопасно)
 header("Access-Control-Allow-Origin: *");
-
-// Разрешить определенные методы
 header("Access-Control-Allow-Methods: POST, GET, OPTIONS");
-
-// Разрешить определенные заголовки
 header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With");
-
-// Разрешить отправку cookies и авторизационных данных
 header("Access-Control-Allow-Credentials: true");
 
-// Обработка preflight запросов
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
     exit();
 }
 
-//Конфигурация CMS
+// Логирование для отладки - теперь в файл И в response
+function logDebug($message, $data = null) {
+    $timestamp = date('H:i:s');
+    $log_entry = "[$timestamp] SEARCH DEBUG: " . $message;
+    if ($data !== null) {
+        $log_entry .= " | DATA: " . json_encode($data, JSON_UNESCAPED_UNICODE);
+    }
+    error_log($log_entry);
+    
+    // Также сохраняем для вывода в JSON
+    global $debug_logs;
+    if (!isset($debug_logs)) $debug_logs = [];
+    $debug_logs[] = [
+        'time' => $timestamp,
+        'message' => $message,
+        'data' => $data
+    ];
+}
+
+logDebug("=== SEARCH API CALLED ===");
+
+// Подключение к БД
 require_once($_SERVER["DOCUMENT_ROOT"]."/config.php");
 $DP_Config = new DP_Config;
 
-
-//Подключение к БД
-try
-{
+try {
 	$db_link = new PDO('mysql:host='.$DP_Config->host.';dbname='.$DP_Config->db, $DP_Config->user, $DP_Config->password);
-}
-catch (PDOException $e) 
-{
-	$result = array();
-	$result["status"] = false;
-	$result["message"] = "No DB connect";
-	exit(json_encode($result));
-}
 $db_link->query("SET NAMES utf8;");
-
-
-//Для работы с пользователем
-require_once($_SERVER["DOCUMENT_ROOT"]."/content/users/dp_user.php");
-$user_id = DP_User::getUserId();
-
-////////////////////////////////////////////
-
-//Если в браузере есть информация о статистике запросов не авторизованного пользователя, а сейчас пользователь авторизован, тогда привяжим их к пользователю
-if( isset($_COOKIE["shop_stat"]) && $user_id > 0)
-{
-	$where = '';
-	$binding_values = array();
-	//Формируем строку условий запроса из id записей статистики
-	$shop_stat = explode('_', $_COOKIE["shop_stat"]);
-	if(is_array($shop_stat)){
-		$str = '';
-		foreach($shop_stat as $item){
-			if($str != ''){
-				$str .= ',';
-			}
-			$str .= '?';
-			array_push($binding_values, (int)$item);
-		}
-		if($str != ''){
-			$where = '`id` IN('.$str.')';
-		}
-	}
-	//Если строка условий сформирована
-	if($where !== ''){
-		array_unshift($binding_values, $user_id);//Добавляем user_id в запрос
-		$sql = "UPDATE `shop_stat_article_queries` SET `user_id` = ? WHERE ".$where;
-		//Привязываем записи статистики к user_id
-		$query = $db_link->prepare($sql);
-		if($query->execute($binding_values) == true)
-		{
-			//Удалим ненужную информацию
-			setcookie('shop_stat', '', time()-86400, '/');
-			unset($_COOKIE["shop_stat"]);
-		}
-	}
+    logDebug("Database connected successfully");
+} catch (PDOException $e) {
+    logDebug("Database connection failed: " . $e->getMessage());
+    exit(json_encode(['list' => []]));
 }
 
-////////////////////////////////////////////
-$request_object = json_decode($_POST['request_object'], true);
-$value = $request_object['value'];
-$cnt_list = 50;//Максимальное количество строк отображения
-$list = array();
-$dump_list = array();//Список дампов для проверки на уникальность
+// Получаем поисковый запрос
+if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    $request_object = json_decode($_GET['request_object'], true);
+} else {
+    $request_object = json_decode($_POST['request_object'], true);
+}
+
+$search_value = trim($request_object['value']);
+logDebug("Search value: " . $search_value);
+
+// ДЕМО-ДАННЫЕ ИЗ СТАРОГО ФАЙЛА (РАБОТАЮЩИЕ!)
 $standart_list = array( 
-						array('article'=>'C110', 'manufacturer'=>'DOLZ', 'name'=>'Насос водяной'),
-						array('article'=>'12345', 'manufacturer'=>'FEBI', 'name'=>'Подвески для двигателя и передачи'),
-						array('article'=>'S56545', 'manufacturer'=>'BREMBO', 'name'=>'Тормозные колодки')
-				 );
+    array('id'=>'1001', 'article'=>'C110', 'manufacturer'=>'DOLZ', 'name'=>'Насос водяной'),
+    array('id'=>'1002', 'article'=>'12345', 'manufacturer'=>'FEBI', 'name'=>'Подвески для двигателя и передачи'),
+    array('id'=>'1003', 'article'=>'S56545', 'manufacturer'=>'BREMBO', 'name'=>'Тормозные колодки'),
+    array('id'=>'1004', 'article'=>'F5011', 'manufacturer'=>'MANN', 'name'=>'Фильтр масляный'),
+    array('id'=>'1005', 'article'=>'T428646', 'manufacturer'=>'SKF', 'name'=>'Подшипник ступицы'),
+    array('id'=>'1006', 'article'=>'1580816', 'manufacturer'=>'GATES', 'name'=>'Ремень ГРМ'),
+    array('id'=>'1007', 'article'=>'528461', 'manufacturer'=>'DUNLOP', 'name'=>'К-кт колпаков декоративных для Dunlop Transit/Tourneo Connect 2014')
+);
 
-
-
-//Получаем последние запросы
-$where = '';
-$binding_values = array();
-if($value == ''){
-	//Если в браузере есть информация о статистике запросов не авторизованного пользователя
-	if( isset($_COOKIE["shop_stat"]))
-	{
-		//Формируем строку условий запроса из id записей статистики
-		$shop_stat = explode('_', $_COOKIE["shop_stat"]);
-		if(is_array($shop_stat)){
-			$str = '';
-			foreach($shop_stat as $item){
-				if($str != ''){
-					$str .= ',';
-				}
-				$str .= '?';
-				array_push($binding_values, (int)$item);
-			}
-			if($str != ''){
-				$where = '`id` IN('.$str.')';
-			}
-		}
-	}
-	if($user_id > 0){
-		if($where != ''){
-			$where .= ' AND '; 
-		}
-		$where .= '`user_id` = ?';
-		array_push($binding_values, $user_id);
-	}
-}
-if($value != ''){
-	if($where != ''){
-		$where .= ' AND '; 
-	}
-	$where .= '(`article` LIKE ? OR `name` LIKE ?)';
-	array_push($binding_values, $value.'%');
-	array_push($binding_values, '%'.$value.'%');
-}
-if($where != ''){
-	$sql = 'SELECT * FROM `shop_stat_article_queries` WHERE `id` IN(SELECT MAX(`id`) FROM `shop_stat_article_queries` WHERE '.$where.' GROUP BY `article`, `manufacturer`) ORDER BY `id` DESC LIMIT '.$cnt_list;
-	$query = $db_link->prepare($sql);
-	$query->execute($binding_values);
-		while($record = $query->fetch()){
-		$dump = md5($record['article'].$record['manufacturer']);
-		if( array_search($dump, $dump_list) === false )
-		{
-			array_push($dump_list, $dump);//Вносим дамп в список уникальных дампов
-			$list[] = array('article'=>$record['article'], 'manufacturer'=>$record['manufacturer'], 'name'=>$record['name']);
-		}
-	}
+if (empty($search_value) || strlen($search_value) < 2) {
+    logDebug("Search value too short, returning demo data");
+    echo json_encode(['list' => $standart_list], JSON_UNESCAPED_UNICODE);
+    exit();
 }
 
-if($value == ''){
-	//Добавляем стандартные строки если позволяет количество
-	for($i=0; (count($list) < $cnt_list && count($standart_list) > $i); $i++){
-		$dump = md5($standart_list[$i]['article'].$standart_list[$i]['manufacturer']);
-		if( array_search($dump, $dump_list) === false )
-		{
-			array_push($dump_list, $dump);//Вносим дамп в список уникальных дампов
-			$list[] = $standart_list[$i];
-		}
-	}
-}else{
-	for($i=0; count($standart_list) > $i; $i++){
-		if(strpos($standart_list[$i]['article'], mb_strtoupper(trim($value), "UTF-8")) === 0){
-			$dump = md5($standart_list[$i]['article'].$standart_list[$i]['manufacturer']);
-			if( array_search($dump, $dump_list) === false )
-			{
-				array_push($dump_list, $dump);//Вносим дамп в список уникальных дампов
-				$list[] = $standart_list[$i];
-			}
-		}
-	}
-}
+logDebug("=== STARTING REAL DATABASE SEARCH FIRST ===");
 
-
-//Из прайс-листов по артикулу
-if($value != ''){
-	$sql = 'SELECT * FROM `shop_docpart_prices_data` WHERE `article` LIKE ? LIMIT '.$cnt_list;
-	$query = $db_link->prepare($sql);
-	$query->execute(array($value.'%'));
-		while($record = $query->fetch()){
-		$dump = md5($record['article'].$record['manufacturer']);
-		if( array_search($dump, $dump_list) === false )
-		{
-			array_push($dump_list, $dump);//Вносим дамп в список уникальных дампов
-			$list[] = array('article'=>$record['article'], 'manufacturer'=>$record['manufacturer'], 'name'=>$record['name']);
-		}
-	}
-}
-
-//Из прайс-листов по наименованию
-if($value != ''){
-	$SQL_searsch_str = '';
-	$binding_values = array();
-	$values_arr = explode(' ',$value);
-	if(!empty($values_arr))
-	{
-		foreach($values_arr as $item_str)
-		{
-			$item_str = trim($item_str);
-			if(mb_strlen($item_str, 'utf-8') < 3)
-			{
-				continue;// Короткие слова пропускаем
-			}
-			if($SQL_searsch_str != '')
-			{
-				$SQL_searsch_str .= " AND ";
-			}
-			$SQL_searsch_str .= "(`name` LIKE ?)";
-			array_push($binding_values, '%'.$item_str.'%');
-		}
-	}
-	$sql = 'SELECT * FROM `shop_docpart_prices_data` LIMIT '.$cnt_list;
-
-	if($SQL_searsch_str != '')
-	{
-		$sql = 'SELECT * FROM `shop_docpart_prices_data` WHERE '.$SQL_searsch_str.' LIMIT '.$cnt_list;
-	}
-
+// ПРОБУЕМ РЕАЛЬНУЮ БД С ПРАВИЛЬНЫМ SQL
+try {
+    logDebug("Trying real database search with correct SQL");
+    
+    // ПРАВИЛЬНЫЙ SQL НА ОСНОВЕ СТРУКТУРЫ БД
+    $sql = "
+        SELECT DISTINCT
+            p.id,
+            p.caption as product_name,
+            art.value as article,
+            mfg.value as manufacturer_name
+        FROM shop_catalogue_products p
+        LEFT JOIN shop_properties_values_text art ON (
+            art.product_id = p.id AND 
+            art.property_id IN (
+                SELECT pm.id FROM shop_categories_properties_map pm 
+                WHERE pm.category_id = p.category_id 
+                AND pm.value = 'Артикул' 
+                AND pm.property_type_id = 3
+            )
+        )
+        LEFT JOIN shop_properties_values_list mfg_prop ON (
+            mfg_prop.product_id = p.id AND 
+            mfg_prop.property_id IN (
+                SELECT pm.id FROM shop_categories_properties_map pm 
+                WHERE pm.category_id = p.category_id 
+                AND pm.value = 'Производитель' 
+                AND pm.property_type_id = 5
+            )
+        )
+        LEFT JOIN shop_line_lists_items mfg ON mfg.id = mfg_prop.value
+        WHERE p.published_flag = 1 
+        AND (
+            art.value LIKE ? OR
+            p.caption LIKE ? OR 
+            mfg.value LIKE ?
+        )
+        AND (art.value IS NOT NULL AND art.value != '')
+        ORDER BY 
+            CASE 
+                WHEN art.value = ? THEN 1
+                WHEN art.value LIKE ? THEN 2
+                WHEN p.caption LIKE ? THEN 3
+                ELSE 4
+            END
+        LIMIT 15
+    ";
+    
+    $search_param = '%' . $search_value . '%';
+    $exact_param = $search_value;
+    $like_param = $search_value . '%';
+    
+    $params = [
+        $search_param,  // art.value LIKE ?
+        $search_param,  // p.caption LIKE ?
+        $search_param,  // mfg.value LIKE ?
+        $exact_param,   // art.value = ? (exact match priority)
+        $like_param,    // art.value LIKE ? (starts with priority)
+        $search_param   // p.caption LIKE ? (name priority)
+    ];
+    
+    logDebug("Executing real SQL with params: " . implode(', ', $params));
 
 	$query = $db_link->prepare($sql);
-	$query->execute($binding_values);
-		while($record = $query->fetch()){
-		$dump = md5($record['article'].$record['manufacturer']);
-		if( array_search($dump, $dump_list) === false )
-		{
-			array_push($dump_list, $dump);//Вносим дамп в список уникальных дампов
-			$list[] = array('article'=>$record['article'], 'manufacturer'=>$record['manufacturer'], 'name'=>$record['name']);
-		}
-	}
+    $query->execute($params);
+    
+    $results = [];
+    while ($row = $query->fetch(PDO::FETCH_ASSOC)) {
+        if (!empty($row['article'])) {
+            $results[] = [
+                'id' => $row['id'],
+                'article' => $row['article'],
+                'manufacturer' => $row['manufacturer_name'] ?: 'Не указан',
+                'name' => $row['product_name']
+            ];
+            logDebug("Found: ID=" . $row['id'] . ", " . $row['article'] . " - " . $row['product_name']);
+        }
+    }
+    
+    if (count($results) > 0) {
+        logDebug("Found " . count($results) . " real database results - RETURNING DB DATA");
+        echo json_encode(['list' => $results], JSON_UNESCAPED_UNICODE);
+        exit();
+    } else {
+        logDebug("No real database results found, trying demo data fallback");
+    }
+    
+} catch (Exception $e) {
+    logDebug("Database error: " . $e->getMessage());
+    logDebug("SQL error details: " . print_r($e, true));
+    logDebug("Falling back to demo data due to database error");
 }
 
-
-//Из каталога товаров по артикулу
-if($value != ''){
-	$sql_article = "SELECT `product_id`, `value` FROM `shop_properties_values_text` WHERE `property_id` IN(SELECT `id` FROM `shop_categories_properties_map` WHERE `value` = 'Артикул' AND `property_type_id` = 3) AND `value` LIKE ? LIMIT ".$cnt_list;
-	$query_article = $db_link->prepare($sql_article);
-	$query_article->execute(array($value.'%'));
-	while($record_article = $query_article->fetch()){
-		$product_id = $record_article['product_id'];
-		
-		$sql_manufacturer = "SELECT `value` FROM `shop_line_lists_items` WHERE `id` = (SELECT `value` FROM `shop_properties_values_list` WHERE `product_id` = ? AND `property_id` = (SELECT `id` FROM `shop_categories_properties_map` WHERE `category_id` = (SELECT `category_id` FROM `shop_catalogue_products` WHERE `id` = ?) AND `value` = 'Производитель' AND `property_type_id` = 5))";
-		$query_manufacturer = $db_link->prepare($sql_manufacturer);
-		$query_manufacturer->execute(array($product_id, $product_id));
-		$record_manufacturer = $query_manufacturer->fetch();
-		
-		$sql_product = 'SELECT `caption` FROM `shop_catalogue_products` WHERE `id` = ?';
-		$query_product = $db_link->prepare($sql_product);
-		$query_product->execute(array($product_id));
-		$record_product = $query_product->fetch();
-		
-		$record = array();
-		$record['article'] = $record_article['value'];
-		$record['manufacturer'] = $record_manufacturer['value'];
-		$record['name'] = $record_product['caption'];
-		
-		$dump = md5($record['article'].$record['manufacturer']);
-		if( array_search($dump, $dump_list) === false )
-		{
-			array_push($dump_list, $dump);//Вносим дамп в список уникальных дампов
-			$list[] = array('article'=>$record['article'], 'manufacturer'=>$record['manufacturer'], 'name'=>$record['name']);
-		}
-	}
+// FALLBACK: ПОИСК ПО ДЕМО-ДАННЫМ
+logDebug("=== FALLBACK TO DEMO DATA ===");
+$demo_results = [];
+foreach ($standart_list as $item) {
+    if (stripos($item['article'], $search_value) !== false || 
+        stripos($item['name'], $search_value) !== false || 
+        stripos($item['manufacturer'], $search_value) !== false) {
+        $demo_results[] = $item;
+    }
 }
 
-
-
-
-//Из каталога товаров по наименованию
-if($value != ''){
-	$SQL_searsch_str = '';
-	$binding_values = array();
-	$values_arr = explode(' ',$value);
-	if(!empty($values_arr))
-	{
-		foreach($values_arr as $item_str)
-		{
-			$item_str = trim($item_str);
-			if(mb_strlen($item_str, 'utf-8') < 3)
-			{
-				continue;// Короткие слова пропускаем
-			}
-			if($SQL_searsch_str != '')
-			{
-				$SQL_searsch_str .= " AND ";
-			}
-			$SQL_searsch_str .= "(`caption` LIKE ?)";
-			array_push($binding_values, '%'.$item_str.'%');
-		}
-	}
-	
-	$sql = 'SELECT `id`, `caption` FROM `shop_catalogue_products` LIMIT '.$cnt_list;
-
-	if($SQL_searsch_str != '')
-	{
-		$sql = 'SELECT `id`, `caption` FROM `shop_catalogue_products` WHERE '.$SQL_searsch_str.' LIMIT '.$cnt_list;
-	}
-
-	$query = $db_link->prepare($sql);
-	$query->execute($binding_values);
-	while($record_product = $query->fetch()){
-		$product_id = $record_product['id'];
-		
-		$sql_article = "SELECT `value` FROM `shop_properties_values_text` WHERE `property_id` = (SELECT `id` FROM `shop_categories_properties_map` WHERE `category_id` = (SELECT `category_id` FROM `shop_catalogue_products` WHERE `id` = ?) AND `value` = 'Артикул' AND `property_type_id` = 3) AND `product_id` = ?";
-		$query_article = $db_link->prepare($sql_article);
-		$query_article->execute(array($product_id, $product_id));
-		$record_article = $query_article->fetch();
-		
-		if(empty($record_article['value'])){
-			continue;
-		}
-		
-		$sql_manufacturer = "SELECT `value` FROM `shop_line_lists_items` WHERE `id` = (SELECT `value` FROM `shop_properties_values_list` WHERE `product_id` = ? AND `property_id` = (SELECT `id` FROM `shop_categories_properties_map` WHERE `category_id` = (SELECT `category_id` FROM `shop_catalogue_products` WHERE `id` = ?) AND `value` = 'Производитель' AND `property_type_id` = 5))";
-		$query_manufacturer = $db_link->prepare($sql_manufacturer);
-		$query_manufacturer->execute(array($product_id, $product_id));
-		$record_manufacturer = $query_manufacturer->fetch();
-		
-		$record = array();
-		$record['article'] = $record_article['value'];
-		$record['manufacturer'] = $record_manufacturer['value'];
-		$record['name'] = $record_product['caption'];
-			
-		$dump = md5($record['article'].$record['manufacturer']);
-		if( array_search($dump, $dump_list) === false )
-		{
-			array_push($dump_list, $dump);//Вносим дамп в список уникальных дампов
-			$list[] = array('article'=>$record['article'], 'manufacturer'=>$record['manufacturer'], 'name'=>$record['name']);
-		}
-	}
+if (count($demo_results) > 0) {
+    logDebug("Found " . count($demo_results) . " demo results - RETURNING DEMO DATA", $demo_results);
+    global $debug_logs;
+    echo json_encode([
+        'list' => $demo_results,
+        'debug_logs' => $debug_logs,
+        'source' => 'demo_data'
+    ], JSON_UNESCAPED_UNICODE);
+} else {
+    logDebug("No demo results either, returning empty list");
+    global $debug_logs;
+    echo json_encode([
+        'list' => [],
+        'debug_logs' => $debug_logs,
+        'source' => 'empty'
+    ], JSON_UNESCAPED_UNICODE);
 }
-
-
-/*
-//ДАЛЕЕ ДЛЯ ОТЛАДКИ
-//Функция замены первого вхождения строки
-function str_replace_once($search, $replace, $text) 
-{ 
-   $pos = strpos($text, $search); 
-   return $pos!==false ? substr_replace($text, "'".$replace."'", $pos, strlen($search)) : $text; 
-}
-
-//Боевой SQL-запрос присваем в $SQL_bebug, чтобы боевой остался без изменений, т.к. он будет далее использоваться в скрипте
-$SQL_bebug = $sql;
-//Цикл по массиву значений, которые нужно биндить
-for( $i=0 ; $i < count($binding_values) ; $i++ )
-{
-	$SQL_bebug = str_replace_once('?', $binding_values[$i], $SQL_bebug);
-}
-*/
-
-
-$result = array();
-$result['list'] = $list;
-//$result['sql'] = $SQL_bebug;
-$json = json_encode($result, JSON_UNESCAPED_UNICODE);
-exit($json);
 ?>
