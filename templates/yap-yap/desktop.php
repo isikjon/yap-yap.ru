@@ -5160,7 +5160,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'add_ucats_to_cart') {
             $post_fields = [
                 'geo_id' => 3,
                 'async' => 1,
-                'tech_key' => 'qGbnTZBo4AMxLlu7KEg3ej25up0elPbEtEUm1Hmyj3ocD7vOj1TPME9RlOcr1SFTCB4eqdcgrL8',
+                'tech_key' => '',
                 'user_id' => 0,
                 'group_id' => 2,
                 'office_id' => $office_id,

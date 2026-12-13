@@ -90,7 +90,7 @@ fwrite($f, $_POST["storage_options"]."\n");
 fwrite($f, $_POST["article"]."\n");
 fclose($f);
 
-$_POST["storage_options"] = '{"login":"garage6k2@mail.ru","password":"ioZmyV","color":"#d33636","probability":"95","office_id":"1","storage_id":"13"}';
+$_POST["storage_options"] = '{"login":"","password":"","color":"#d33636","probability":"95","office_id":"1","storage_id":"13"}';
 $_POST["article"] = 'C110';
 */
 //Настройки подключения к складу

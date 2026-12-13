@@ -25,7 +25,7 @@ try {
     
     $tbank_params = json_encode(array(
         "terminal_id" => "1755513866087DEMO", // Тестовый терминал
-        "password" => "G2FB2Qi9fy6nyrX5"
+        "password" => ""
     ));
     
     $update_query = $db_link->prepare("UPDATE `shop_payment_systems` SET `parameters_values` = ? WHERE `id` = 16;");

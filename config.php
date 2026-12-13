@@ -28,11 +28,11 @@ class DP_Config
 	public $host_external = '';/*Сервер БД для удаленного подключения*/
 	public $host = 'localhost';/*Сервер БД*/
 	public $user = 'yap';/*Пользователь БД*/
-	public $password = 'rjgxbHOCSnL5UoBv';/*Пароль БД*/
+	public $password = '';/*Пароль БД*/
 	public $db = 'yap_site';/*Основная БД*/
 	
 	//Для акцивации пользователей
-	public $secret_succession = 'xciZMAJYkbAZ[I(WLENwCaP20';/*Код, добавляемый в md5 - для предотвращения подбора кодов активации*/
+	public $secret_succession = '';/*Код, добавляемый в md5 - для предотвращения подбора кодов активации*/
 	
 	
 	// Настройки почты:
@@ -43,19 +43,19 @@ class DP_Config
 	public $smtp_host = 'smtp.mail.ru';//Хост почтового сервера
 	public $smtp_port = '465';//Порт почтового сервера
 	public $smtp_username = 'admin@yap-yap.ru';//Имя пользователя почтового сервера
-	public $smtp_password = 'y7GmijZqs9bU3gTvTDnV';//Пароль почтового сервера
+	public $smtp_password = '';//Пароль почтового сервера
 	
 	
 	//Интернет-магазин:
 	public $products_count_for_page = '10';/*Количество товаров на одну страницу по умолчанию*/
 	public $product_url = 'alias';/*Как вывоить url страниц товаров*/
-	public $tech_key = 'qGbnTZBo4AMxLlu7KEg3ej25up0elPbEtEUm1Hmyj3ocD7vOj1TPME9RlOcr1SFTCB4eqdcgrL8';/*Ключ для вызовов скриптов протокола управления заказами*/
+	public $tech_key = '';/*Ключ для вызовов скриптов протокола управления заказами*/
 	public $products_table_mode = '0';/*Формат таблицы найденных товаров*/
 	public $shop_currency = '643';/*Валюта магазина*/
 	public $currency_show_mode = 'sign_before';/*Вариант обозначения валюты*/
 	public $price_rounding = '0';/*Округление цен*/
 	public $ucats_login = 'yap-yap.ru';/*Логин каталога Ucats*/
-	public $ucats_password = 'S7DCHnX';/*Пароль каталога Ucats*/
+	public $ucats_password = '';/*Пароль каталога Ucats*/
 	public $ucats_shiny = '1';/*Показывать каталог Ucats-Шины на главной*/
 	public $ucats_disks = '1';/*Показывать каталог Ucats-Диски на главной*/
 	public $ucats_accessories = '1';/*Показывать каталог Ucats-Аксессуры на главной*/

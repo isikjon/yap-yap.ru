@@ -164,7 +164,7 @@ class kngnn
 
 // $_POST["article"] = 'C110';
 // $_POST["manufacturers"] = '[{"manufacturer":"ABROINDUSTRIESINC","manufacturer_id":13584,"manufacturer_show":"ABROINDUSTRIESINC","name":"\u041e\u0447\u0438\u0441\u0442\u0438\u0442\u0435\u043b\u044c \u043a\u0430\u0440\u0431\u044e\u0440\u0430\u0442\u043e\u0440\u0430 480 \u043c\u043b +20% \u0430\u044d\u0440\u043e\u0437\u043e\u043b\u044c ABRO MASTERS","storage_id":"17","office_id":"1","synonyms_single_query":true,"params":null,"valid":true}]';
-// $_POST["storage_options"] = '{"login":"potapov@don66.ru","password":"167901","probability":"90","color":"#ffffff","markups":[0],"office_id":"1","storage_id":"17","additional_time":"0","office_caption":"\u041e\u0441\u043d\u043e\u0432\u043d\u0430\u044f \u0442\u043e\u0447\u043a\u0430 \u043e\u0431\u0441\u043b\u0443\u0436\u0438\u0432\u0430\u043d\u0438\u044f","storage_caption":"","rate":"1","group_id":"2"}';
+// $_POST["storage_options"] = '{"login":"","password":"","probability":"90","color":"#ffffff","markups":[0],"office_id":"1","storage_id":"17","additional_time":"0","office_caption":"\u041e\u0441\u043d\u043e\u0432\u043d\u0430\u044f \u0442\u043e\u0447\u043a\u0430 \u043e\u0431\u0441\u043b\u0443\u0436\u0438\u0432\u0430\u043d\u0438\u044f","storage_caption":"","rate":"1","group_id":"2"}';
 
 //Настройки подключения к складу
 $storage_options = json_decode($_POST["storage_options"], true);

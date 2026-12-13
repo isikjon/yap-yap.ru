@@ -183,9 +183,9 @@ class autopiter_enclosure
 
 
 $ob = new autopiter_enclosure($_POST["article"], json_decode($_POST["storage_options"], true));
-//$ob = new autopiter_enclosure("OC247", array("user"=>"215324", "password"=>"ivirir15"));
+//$ob = new autopiter_enclosure("OC247", array("user"=>"", "password"=>""));
 
-//$ob = new autopiter_enclosure("st5512007n", array("user"=>"215324", "password"=>"ivirir15"));
+//$ob = new autopiter_enclosure("st5512007n", array("user"=>"", "password"=>""));
 
 $ob->client = 0;
 

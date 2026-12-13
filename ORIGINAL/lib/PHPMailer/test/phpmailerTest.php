@@ -1218,7 +1218,7 @@ EOT;
             'commonName' => 'PHPMailer Test',
             'emailAddress' => 'phpmailer@example.com'
         );
-        $password = 'password';
+        $password = '';
         $certfile = 'certfile.txt';
         $keyfile = 'keyfile.txt';
 

@@ -337,7 +337,7 @@ fwrite($f, $_POST["article"]."\n");
 fwrite($f, $_POST["manufacturers"]."\n");
 fclose($f);
 
-$_POST["storage_options"] = '{"login":"000005410","password":"0d0540e817","probability":"95","color":"#792020","markups":[0],"office_id":"1","storage_id":"11","additional_time":"0","office_caption":"\u0430\u0432\u0442\u043e\u043c\u0438\u0440.\u0431\u0435\u043b","storage_caption":"","rate":"1","group_id":"2"}';
+$_POST["storage_options"] = '{"login":"","password":"","probability":"95","color":"#792020","markups":[0],"office_id":"1","storage_id":"11","additional_time":"0","office_caption":"\u0430\u0432\u0442\u043e\u043c\u0438\u0440.\u0431\u0435\u043b","storage_caption":"","rate":"1","group_id":"2"}';
 $_POST["article"] = 'C110';
 $_POST["manufacturers"] = '';
 */

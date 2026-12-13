@@ -163,7 +163,7 @@ class auto1_by_enclosure
         $this->result = 1;
 	}//~function __construct($article)
 };//~class auto1_by_enclosure
-//$ob = new auto1_by_enclosure("OC247", array("login"=>"aga.store@mail.ru", "password"=>"061f"));
+//$ob = new auto1_by_enclosure("OC247", array("login"=>"", "password"=>""));
 $ob = new auto1_by_enclosure($_POST["article"], json_decode($_POST["storage_options"], true));
 exit(json_encode($ob));
 ?>

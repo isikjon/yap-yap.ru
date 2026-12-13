@@ -161,7 +161,7 @@ fwrite($f, $_POST["article"]."\n");
 fwrite($f, $_POST["manufacturers"]."\n");
 fclose($f);
 
-$_POST["storage_options"] = '{"login":"s.klenin@yarkamp.ru","password":"MzD7akaWLw2yK9q","useOnlineStocks":"1","color":"#f8903a","probability":"","paymentMethod":"6","shipmentMethod":"23","shipmentAddress":"c5785129-46b4-11ec-a20f-0050568fc16a","markups":[0],"office_id":"1","storage_id":"6","additional_time":2,"office_caption":"\u041e\u0441\u043d\u043e\u0432\u043d\u0430\u044f \u0442\u043e\u0447\u043a\u0430 \u043e\u0431\u0441\u043b\u0443\u0436\u0438\u0432\u0430\u043d\u0438\u044f","storage_caption":"\u041c \u041f\u0430\u0440\u0442\u0441","rate":"1","group_id":"3"}';
+$_POST["storage_options"] = '{"login":"","password":"","useOnlineStocks":"1","color":"#f8903a","probability":"","paymentMethod":"6","shipmentMethod":"23","shipmentAddress":"c5785129-46b4-11ec-a20f-0050568fc16a","markups":[0],"office_id":"1","storage_id":"6","additional_time":2,"office_caption":"\u041e\u0441\u043d\u043e\u0432\u043d\u0430\u044f \u0442\u043e\u0447\u043a\u0430 \u043e\u0431\u0441\u043b\u0443\u0436\u0438\u0432\u0430\u043d\u0438\u044f","storage_caption":"\u041c \u041f\u0430\u0440\u0442\u0441","rate":"1","group_id":"3"}';
 $_POST["article"] = 'C110';
 $_POST["manufacturers"] = '[{"manufacturer":"DOLZ","manufacturer_id":0,"manufacturer_show":"DOLZ","name":"\u041d\u0430\u0441\u043e\u0441 \u0432\u043e\u0434\u044f\u043d\u043e\u0439 Citroen ZX\/Xsara\/AX 1.0-1.4\/1.4D 87-","storage_id":"6","office_id":"1","synonyms_single_query":true,"params":[],"valid":true}]';
 */

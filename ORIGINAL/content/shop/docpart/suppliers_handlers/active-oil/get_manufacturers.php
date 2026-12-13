@@ -114,7 +114,7 @@ fwrite($f, $_POST["storage_options"]."\n");
 fwrite($f, $_POST["article"]."\n");
 fclose($f);
 
-$_POST["storage_options"] = '{"token":"VKHkjHGCdXDKOVtcXBvxe7nxmjCOjuZWIMtP58fscUrRvFu7FzTU3JDnPH66c0Vt","color":"#eb4747","probability":"95","office_id":"2","storage_id":"60"}';
+$_POST["storage_options"] = '{"token":"","color":"#eb4747","probability":"95","office_id":"2","storage_id":"60"}';
 $_POST["article"] = 'C110';
 */
 //Настройки подключения к складу

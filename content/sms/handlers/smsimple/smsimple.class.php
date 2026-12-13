@@ -44,7 +44,7 @@ class SMSimpleException extends Exception {}
  *     $sms = new SMSimple(array(
  *         'url' => 'http://api.smsimple.ru/',
  *         'username' => 'my_username',
- *         'password' => 'my_password',
+ *         'password' => '',
  *     ));
  * 
  *     try {

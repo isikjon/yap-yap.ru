@@ -126,7 +126,7 @@ class autoleader1 {
 }
 
 $_POST["article"] = 'C110';
-$_POST["storage_options"] = '{"login":"zn@38zn.ru","password":"AvG1234567","access-token":"UM0cpfQvQvTNVbEP","city":"chita","probability":"95","office_id":"2","storage_id":"28"}';
+$_POST["storage_options"] = '{"login":"","password":"","access-token":"UM0cpfQvQvTNVbEP","city":"chita","probability":"95","office_id":"2","storage_id":"28"}';
 
 //Настройки подключения к складу
 $storage_options = json_decode($_POST["storage_options"], true);
